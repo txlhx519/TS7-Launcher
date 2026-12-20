@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           BT="$ANDROID_SDK/build-tools/$BUILD_TOOLS"
-          SIG="$("$BT/apksigner" verify --verbose out/app-debug.apk 2>&1 || true)"
+          SIG="$("$BT/apksigner" verify --verbose --min-sdk-version 23 out/app-debug.apk 2>&1 || true)"
           if grep -Eq 'Verified using v1 scheme.*: true' <<<"$SIG"; then
             echo "v1 signature already present, nothing to do"
             echo "- v1 signature came straight from Gradle" >> verification/report.md
@@ -135,7 +135,7 @@ jobs:
       - name: 7. Signature check (apksigner)
         run: |
           set -euo pipefail
-          "$ANDROID_SDK/build-tools/$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" > verification/apksigner.txt
+          "$ANDROID_SDK/build-tools/$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" > verification/apksigner.txt
           cat verification/apksigner.txt
           if ! grep -Eq 'Verified using v1 scheme.*: true' verification/apksigner.txt; then
             echo "::error::No valid v1 signature"; exit 1
