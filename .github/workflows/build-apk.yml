@@ -8,7 +8,7 @@ on:
 env:
   SOURCE_ZIP: TS7-Launcher-cloud-build-source.zip
   BUILD_TOOLS: 35.0.0
-  EXPECTED_MIN_SDK: "28"
+  EXPECTED_MIN_SDK: "21"
   EXPECTED_TARGET_SDK: "30"
   EXPECTED_PACKAGE: com.ts7.launcher
 
@@ -78,7 +78,7 @@ jobs:
       - name: 4. Confirm APK exists and is non-empty
         run: |
           set -euo pipefail
-          APK="$(find "$PROJECT_DIR" -path '*build/outputs/apk/debug/*.apk' | head -n1)"
+          APK="$(find "$PROJECT_DIR/app" -path '*build/outputs/apk/debug/*.apk' | head -n1)"
           if [ -z "$APK" ] || [ ! -s "$APK" ]; then
             echo "::error::Debug APK not found or empty"; exit 1
           fi
@@ -116,7 +116,7 @@ jobs:
           "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
             --ks-key-alias androiddebugkey \
             --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-            --min-sdk-version 28 --out out/app-debug.apk work-aligned.apk
+            --min-sdk-version 21 --out out/app-debug.apk work-aligned.apk
           echo "- Re-signed with v1+v2+v3" >> verification/report.md
 
       - name: 5. APK archive integrity
@@ -194,6 +194,28 @@ jobs:
             echo "- armeabi-v7a (32-bit ARM) present: PASSED" >> verification/report.md
           fi
 
+      - name: 10. Verify the Probe APK (device info app)
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_SDK/build-tools/$BUILD_TOOLS"
+          PROBE="$(find "$PROJECT_DIR/probe" -path '*build/outputs/apk/debug/*.apk' | head -n1)"
+          if [ -z "$PROBE" ] || [ ! -s "$PROBE" ]; then
+            echo "::error::Probe APK not found or empty"; exit 1
+          fi
+          cp "$PROBE" out/ts7-probe.apk
+          unzip -tq out/ts7-probe.apk
+          "$BT/zipalign" -c -v 4 out/ts7-probe.apk > verification/probe-zipalign.txt
+          "$BT/apksigner" verify --verbose --min-sdk-version 16 out/ts7-probe.apk > verification/probe-apksigner.txt
+          grep -Eq 'Verified using v1 scheme.*: true' verification/probe-apksigner.txt || { echo "::error::Probe has no v1 signature"; exit 1; }
+          "$BT/aapt" dump badging out/ts7-probe.apk > verification/probe-badging.txt
+          grep -q "^package: name='com.ts7.probe'" verification/probe-badging.txt || { echo "::error::Probe package wrong"; exit 1; }
+          grep -q "^sdkVersion:'16'" verification/probe-badging.txt || { echo "::error::Probe minSdk is not 16"; exit 1; }
+          grep -q '^launchable-activity:' verification/probe-badging.txt || { echo "::error::Probe has no launchable activity"; exit 1; }
+          {
+            echo "- Probe APK size: $(stat -c %s out/ts7-probe.apk) bytes"
+            echo "- Probe APK checks (archive, zipalign, v1 signature, package, minSdk 16): PASSED"
+          } >> verification/report.md
+
       - name: Write summary
         run: cat verification/report.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -203,6 +225,13 @@ jobs:
         with:
           name: TS7-Launcher-debug
           path: out/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Probe APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: TS7-Probe-debug
+          path: out/ts7-probe.apk
           if-no-files-found: error
 
       - name: Upload verification report
