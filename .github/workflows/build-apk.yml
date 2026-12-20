@@ -95,14 +95,21 @@ jobs:
         run: |
           set -euo pipefail
           BT="$ANDROID_SDK/build-tools/$BUILD_TOOLS"
-          KS="$HOME/.android/debug.keystore"
-          if "$BT/apksigner" verify --verbose out/app-debug.apk 2>&1 | grep -Eq 'Verified using v1 scheme.*: true'; then
+          SIG="$("$BT/apksigner" verify --verbose out/app-debug.apk 2>&1 || true)"
+          if grep -Eq 'Verified using v1 scheme.*: true' <<<"$SIG"; then
             echo "v1 signature already present, nothing to do"
             echo "- v1 signature came straight from Gradle" >> verification/report.md
             exit 0
           fi
           echo "v1 signature missing, re-signing"
-          test -s "$KS" || { echo "::error::debug keystore not found"; exit 1; }
+          KS="$(find "$HOME" /root /home -name debug.keystore 2>/dev/null | head -n1 || true)"
+          if [ -z "$KS" ]; then
+            echo "No debug keystore found, creating one"
+            KS="$PWD/ts7-debug.keystore"
+            keytool -genkeypair -keystore "$KS" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
           cp out/app-debug.apk work-unsigned.apk
           zip -qd work-unsigned.apk 'META-INF/*' || true
           "$BT/zipalign" -f -p 4 work-unsigned.apk work-aligned.apk
