@@ -216,6 +216,28 @@ jobs:
             echo "- Probe APK checks (archive, zipalign, v1 signature, package, minSdk 16): PASSED"
           } >> verification/report.md
 
+      - name: 11. Verify the Media Probe APK (music info test app)
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_SDK/build-tools/$BUILD_TOOLS"
+          MP="$(find "$PROJECT_DIR/mediaprobe" -path '*build/outputs/apk/debug/*.apk' | head -n1)"
+          if [ -z "$MP" ] || [ ! -s "$MP" ]; then
+            echo "::error::Media Probe APK not found or empty"; exit 1
+          fi
+          cp "$MP" out/ts7-media-probe.apk
+          unzip -tq out/ts7-media-probe.apk
+          "$BT/zipalign" -c -v 4 out/ts7-media-probe.apk > verification/mediaprobe-zipalign.txt
+          "$BT/apksigner" verify --verbose --min-sdk-version 21 out/ts7-media-probe.apk > verification/mediaprobe-apksigner.txt
+          grep -Eq 'Verified using v1 scheme.*: true' verification/mediaprobe-apksigner.txt || { echo "::error::Media Probe has no v1 signature"; exit 1; }
+          "$BT/aapt" dump badging out/ts7-media-probe.apk > verification/mediaprobe-badging.txt
+          grep -q "^package: name='com.ts7.mediaprobe'" verification/mediaprobe-badging.txt || { echo "::error::Media Probe package wrong"; exit 1; }
+          grep -q "^sdkVersion:'21'" verification/mediaprobe-badging.txt || { echo "::error::Media Probe minSdk is not 21"; exit 1; }
+          grep -q '^launchable-activity:' verification/mediaprobe-badging.txt || { echo "::error::Media Probe has no launchable activity"; exit 1; }
+          {
+            echo "- Media Probe APK size: $(stat -c %s out/ts7-media-probe.apk) bytes"
+            echo "- Media Probe APK checks (archive, zipalign, v1 signature, package, minSdk 21): PASSED"
+          } >> verification/report.md
+
       - name: Write summary
         run: cat verification/report.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -232,6 +254,13 @@ jobs:
         with:
           name: TS7-Probe-debug
           path: out/ts7-probe.apk
+          if-no-files-found: error
+
+      - name: Upload Media Probe APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: TS7-MediaProbe-debug
+          path: out/ts7-media-probe.apk
           if-no-files-found: error
 
       - name: Upload verification report
