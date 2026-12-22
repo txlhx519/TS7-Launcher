@@ -38,7 +38,7 @@ jobs:
           test -f src/settings.gradle.kts
           test -f src/app/build.gradle.kts
 
-            - name: Install Android SDK components
+       - name: Install Android SDK components
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
