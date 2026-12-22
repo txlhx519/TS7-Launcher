@@ -38,16 +38,16 @@ jobs:
           test -f src/settings.gradle.kts
           test -f src/app/build.gradle.kts
 
-       - name: Install Android SDK components
+      - name: Install Android SDK components
         run: |
-          set -euo pipefail
+          set -eu
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "build-tools;35.0.0" "platforms;android-35"
           set -o pipefail
-          
+
       - name: Build debug APK
         run: gradle -p src :app:assembleDebug --no-daemon --stacktrace
 
